@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-manager-config
+  namespace: test-manager
+  labels:
+    app.kubernetes.io/name: test-manager
+data:
+  TM_ENV: "production"
+  TM_LOG_LEVEL: "INFO"
+  TM_DATA_DIR: "/var/lib/test-manager"
+  TM_STATIC_DIR: "/app/frontend"
+
+  # Session / password policy
+  TM_SESSION_TTL_DAYS: "7"
+  TM_REMEMBER_TTL_DAYS: "30"
+
+  # Initial administrator. When these are absent the built-in defaults are
+  # admin / Hw123456; change the password immediately after first login.
+  # TM_BOOTSTRAP_ADMIN_USERNAME: "admin"
+  # TM_BOOTSTRAP_ADMIN_PASSWORD: "Hw123456"
+  # TM_BOOTSTRAP_ADMIN_EMAIL: "ops@example.com"
+
+  # Task limits (per user)
+  TM_MAX_PENDING_TASKS: "2"
+  TM_MAX_ACTIVE_TASKS: "3"
+  TM_MAX_CASES_PER_TASK: "300"
+  TM_MAX_REPEAT_PER_TASK: "20"
+  TM_DEFAULT_TIMEOUT_SECONDS: "21600"
+  TM_MAX_TIMEOUT_SECONDS: "86400"
+  TM_DEFAULT_TTL_SECONDS: "86400"
+  TM_MAX_TTL_SECONDS: "604800"
+  TM_DEFAULT_BACKOFF_LIMIT: "1"
+  TM_MAX_BACKOFF_LIMIT: "5"
+
+  # Reusable provider credentials. If TM_CREDENTIAL_KEY is empty the server
+  # generates <TM_DATA_DIR>/credential.key (0600) on first use. For multiple
+  # replicas, set the same Fernet key in deploy/30-secret.example.yaml.
+  # TM_CREDENTIAL_KEY: "base64-fernet-key"
+
+  # Runner image policy.  This cluster runs locally built images imported into
+  # containerd on the node below; with a real registry, replace both values and
+  # clear TM_K8S_NODE_SELECTOR.
+  TM_DEFAULT_JOB_IMAGE: "localhost/agent-test-runner:0.2.2"
+  TM_ALLOWED_IMAGE_PREFIXES: "localhost/"
+  # TM_K8S_IMAGE_PULL_SECRETS: "registry-cred"
+
+  # Persist runner artifacts on node 192.168.0.10.  The PVC is backed by the
+  # local PV in 15-artifact-pvc.yaml; leave TM_K8S_ARTIFACT_PVC empty to disable
+  # the mount for clusters without that storage.
+  TM_K8S_ARTIFACT_PVC: "test-runner-artifacts-10"
+  TM_K8S_ARTIFACT_MOUNT_PATH: "/artifacts"
+  # The manager Deployment mounts the same PVC read-only here so the web UI
+  # can list and download the archives. Empty disables the download API.
+  TM_ARTIFACT_LOCAL_DIR: "/artifacts"
+
+  # Kubernetes
+  TM_K8S_MODE: "in-cluster"
+  TM_K8S_NAMESPACE: "test-manager"
+  TM_K8S_JOB_SERVICE_ACCOUNT: "test-runner"
+  TM_K8S_IMAGE_PULL_POLICY: "IfNotPresent"
+  # Optional "key=value,key2=value2" pod nodeSelector for runner Jobs.
+  TM_K8S_NODE_SELECTOR: "kubernetes.io/hostname=192.168.0.10"
+  TM_K8S_RUN_AS_NON_ROOT: "true"
+  TM_K8S_READ_ONLY_ROOT_FS: "false"
+  TM_K8S_CPU_REQUEST: "250m"
+  TM_K8S_CPU_LIMIT: "2"
+  TM_K8S_MEMORY_REQUEST: "512Mi"
+  TM_K8S_MEMORY_LIMIT: "4Gi"
+
+  # Reconciler
+  TM_CONTROLLER_ENABLED: "true"
+  TM_CONTROLLER_INTERVAL_SECONDS: "5"
+  TM_CONTROLLER_MISSING_JOB_GRACE_SECONDS: "60"
+
+  # Set when serving the UI from a different origin.
+  # TM_CORS_ORIGINS: "https://test-manager.example.com"

@@ -1,0 +1,62 @@
+# Persist runner artifacts (Watchtower 7z archives) on node 192.168.0.10.
+#
+# The namespace enforces the restricted Pod Security Standard, so runner Jobs
+# cannot use a hostPath volume.  A static local PV exposes the host directory
+# through a normal PVC instead; the Pod spec only references the PVC.
+#
+# Prepare the directory on 192.168.0.10 once (UID/GID 10001 is the runner):
+#   install -d -o 10001 -g 10001 -m 0770 /data/test-manager/runner-artifacts
+#
+# The runner writes:
+#   /artifacts/<task_id>/watchtower_logs.7z
+# which is the following path on the node:
+#   /data/test-manager/runner-artifacts/<task_id>/watchtower_logs.7z
+#
+# The manager Deployment also runs on 192.168.0.10 because this is a local
+# volume: it mounts the PVC read-only to serve artifact downloads.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: test-runner-artifacts-10-pv
+  labels:
+    app.kubernetes.io/name: test-manager
+    app.kubernetes.io/component: runner-artifacts
+spec:
+  capacity:
+    storage: 20Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: test-runner-local
+  local:
+    path: /data/test-manager/runner-artifacts
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - "192.168.0.10"
+  claimRef:
+    namespace: test-manager
+    name: test-runner-artifacts-10
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: test-runner-artifacts-10
+  namespace: test-manager
+  labels:
+    app.kubernetes.io/name: test-manager
+    app.kubernetes.io/component: runner-artifacts
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  storageClassName: test-runner-local
+  volumeName: test-runner-artifacts-10-pv
+  resources:
+    requests:
+      storage: 20Gi

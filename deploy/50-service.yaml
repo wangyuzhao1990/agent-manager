@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-manager
+  namespace: test-manager
+  labels:
+    app.kubernetes.io/name: test-manager
+  annotations:
+    # Existing Huawei Cloud ELB. `union` = shared ELB, `performance` = dedicated.
+    # The ELB must have an L4 flavor; an L7-only ELB cannot back a Service.
+    kubernetes.io/elb.id: d98ce492-044c-451d-8296-7c1e15dde226
+    kubernetes.io/elb.class: union
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/name: test-manager
+    app.kubernetes.io/component: controller
+  ports:
+    - name: http-80
+      port: 80
+      targetPort: http
+    - name: http
+      port: 8089
+      targetPort: http

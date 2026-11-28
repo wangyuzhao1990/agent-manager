@@ -1,0 +1,16 @@
+# SQLite lives here. For multi-replica or HA deployments switch to PostgreSQL
+# (TM_DATABASE_URL) and remove this PVC.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: test-manager-data
+  namespace: test-manager
+  labels:
+    app.kubernetes.io/name: test-manager
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  # storageClassName: standard

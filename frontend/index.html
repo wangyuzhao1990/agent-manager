@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Test Manager · Agent 评测平台</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236366f1'/%3E%3Cpath d='M18 36l10 10 18-24' fill='none' stroke='white' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="help-tip" class="help-tip" role="tooltip" hidden></div>
+
+  <!-- ===================== Authentication ===================== -->
+  <main id="auth-view" class="auth-shell hidden">
+    <div class="auth-backdrop" aria-hidden="true"></div>
+    <button class="btn ghost theme-toggle auth-theme" type="button" data-theme-toggle aria-label="切换到浅色风格">
+      <span class="theme-dot" aria-hidden="true"></span><span class="theme-label">浅色</span>
+    </button>
+    <section class="auth-card" aria-labelledby="auth-title">
+      <div class="brand brand-lg">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+            <path d="M6 17l6 6L26 8" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>Test Manager</span>
+      </div>
+      <h1 id="auth-title">Agent 评测控制台</h1>
+      <p class="muted">注册或登录后，将测试镜像以 Kubernetes Job 的形式拉起。</p>
+
+      <div class="tabs" role="tablist" aria-label="登录或注册">
+        <button type="button" class="tab active" data-auth-tab="login" role="tab" aria-selected="true">登录</button>
+        <button type="button" class="tab" data-auth-tab="register" role="tab" aria-selected="false">注册</button>
+      </div>
+
+      <form id="login-form" class="auth-form" novalidate>
+        <label class="field">
+          <span>用户名或邮箱</span>
+          <input name="username" type="text" autocomplete="username" required maxlength="254" placeholder="alice">
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="••••••••">
+        </label>
+        <label class="check">
+          <input name="remember" type="checkbox">
+          <span>保持登录 30 天</span>
+        </label>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="btn primary block" type="submit">登录</button>
+      </form>
+
+      <form id="register-form" class="auth-form hidden" novalidate>
+        <label class="field">
+          <span>用户名</span>
+          <input name="username" type="text" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9](?:[A-Za-z0-9_.-]{1,30}[A-Za-z0-9])?" placeholder="3-32 位字母、数字、. _ -">
+        </label>
+        <label class="field">
+          <span>邮箱 <em class="muted">(可选)</em></span>
+          <input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com">
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="至少 8 位">
+        </label>
+        <label class="check">
+          <input name="remember" type="checkbox">
+          <span>保持登录 30 天</span>
+        </label>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="btn primary block" type="submit">创建账号</button>
+      </form>
+
+      <p class="auth-foot">账号 ID 由服务端生成（ULID，数据库主键约束），全局唯一。</p>
+    </section>
+
+    <aside class="auth-aside" aria-hidden="true">
+      <div class="aside-glow"></div>
+      <h2>一个账号，一条完整的测试流水线</h2>
+      <ul class="feature-list">
+        <li><span class="dot dot-indigo"></span><div><strong>Kubernetes Job 编排</strong><p>每次提交幂等创建 Secret 与 batch/v1 Job，资源、超时、重试策略可配置。</p></div></li>
+        <li><span class="dot dot-cyan"></span><div><strong>Codex SDK + cc-switch</strong><p>镜像内置 codex sdk、cc-switch、watchtower 与测试用例，通过环境变量注入配置。</p></div></li>
+        <li><span class="dot dot-emerald"></span><div><strong>密钥不落明文</strong><p>API key 写入一次性 Secret，以 secretKeyRef 挂载，任务结束自动回收。</p></div></li>
+        <li><span class="dot dot-amber"></span><div><strong>实时可观测</strong><p>控制器持续同步 Job/Pod 状态，任务详情内直接拉取容器日志。</p></div></li>
+      </ul>
+    </aside>
+  </main>
+
+  <!-- ===================== Application ===================== -->
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="18" height="18" fill="none">
+            <path d="M6 17l6 6L26 8" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>Test Manager</span>
+        <span class="env-pill" id="env-pill">…</span>
+      </div>
+      <div class="topbar-right">
+        <div class="user-chip" id="user-chip" title="">
+          <span class="avatar" id="user-avatar">?</span>
+          <span class="user-meta"><strong id="user-name">…</strong><code id="user-id">…</code></span>
+          <span class="role-pill admin hidden" id="user-role">管理员</span>
+        </div>
+        <button class="btn ghost theme-toggle" type="button" data-theme-toggle aria-label="切换到浅色风格">
+          <span class="theme-dot" aria-hidden="true"></span><span class="theme-label">浅色</span>
+        </button>
+        <button class="btn ghost hidden" type="button" id="admin-btn">管理后台</button>
+        <button class="btn ghost" type="button" id="password-btn">修改密码</button>
+        <button class="btn ghost" type="button" id="logout-btn">退出</button>
+      </div>
+    </header>
+
+    <main class="layout" id="console-view">
+      <!-- Submit form -->
+      <section class="panel form-panel">
+        <div class="panel-head">
+          <div>
+            <h2>新建测试任务</h2>
+            <p class="muted small">选择 Coding（PRDBench）或 Claw（个人助理）套件与供应商，控制面会生成 Job 环境变量与 Secret。</p>
+          </div>
+        </div>
+
+        <form id="task-form" novalidate>
+          <fieldset class="form-section">
+            <legend>基础</legend>
+            <label class="field">
+              <span>任务名称
+                <button class="help-trigger" type="button" data-help="用于标识本次测试任务，会出现在任务列表、Job 注解和日志目录中。最多 63 个字符。" aria-label="任务名称说明">?</button>
+              </span>
+              <input name="name" type="text" required maxlength="63" placeholder="coding-glm53-1-3">
+            </label>
+            <label class="field">
+              <span>测试镜像
+                <button class="help-trigger" type="button" data-help="Runner 容器镜像由管理员统一配置。用户任务始终使用当前最新的默认镜像，无需也无法自行选择版本。" aria-label="测试镜像说明">?</button>
+              </span>
+              <input type="text" id="image-display" readonly value="加载中…">
+              <small class="hint" id="image-hint">由管理员统一配置，新任务始终使用最新的 Runner 镜像。</small>
+            </label>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>测试选择</legend>
+            <div class="grid-2">
+              <label class="field">
+                <span>测试类别
+                  <button class="help-trigger" type="button" data-help="测试套件类别。Coding · PRDBench 让 Codex 根据 PRD 开发软件项目并评分；Claw · Personal Assistant 在 Claw-Eval 上执行邮件、日程、检索、多轮和多模态个人助理任务。" aria-label="测试类别说明">?</button>
+                </span>
+                <select name="bench_suite" id="bench-suite">
+                  <option value="coding">Coding · PRDBench</option>
+                  <option value="claw">Claw · Personal Assistant</option>
+                </select>
+                <small class="hint" id="suite-hint">PRDBench 软件工程任务</small>
+              </label>
+              <label class="field" id="coding-tasks-field">
+                <span>任务编号
+                  <button class="help-trigger" type="button" data-help="PRDBench 用例编号。支持单个编号（1）、区间（1-3）或组合（1,3-5）。运行顺序按编号升序，前端与后端都会校验编号是否存在。" aria-label="任务编号说明">?</button>
+                </span>
+                <input name="bench_tasks" id="bench-tasks" type="text" value="1" maxlength="512" placeholder="1 或 1-3">
+                <small class="hint" id="bench-tasks-hint">可用 1、1-3 或 1,3-5</small>
+              </label>
+              <label class="field hidden" id="claw-levels-field">
+                <span>档位 levels
+                  <button class="help-trigger" type="button" data-help="Claw-Eval 档位，逗号分隔。general 为通用个人助理任务，multi_turn 为多轮任务，multimodal 为图像/视频/文档任务。镜像内置 general 与 multi_turn 的 parquet 清单，general 另带 fixtures；多模态 fixtures 较大，需要挂载数据集。" aria-label="档位说明">?</button>
+                </span>
+                <input name="claw_levels" id="claw-levels" type="text" maxlength="256" value="general" placeholder="general 或 general,multi_turn">
+                <small class="hint" id="claw-levels-hint">默认 general；与样本 ID 二选一或配合使用</small>
+              </label>
+            </div>
+
+            <div class="case-picker-block" id="coding-cases-block">
+              <div class="case-picker-head">
+                <span class="case-picker-title"><span id="case-picker-title-label">用例说明（按编号升序）</span>
+                  <button class="help-trigger" type="button" data-help="勾选用例会同步上方编号输入框；修改编号也会同步勾选状态。Coding 用例按编号升序；Claw 用例先按档位过滤，再按编号升序（T001… / C01… / M001…）。复杂度为基于数据集客观统计的启发式评分（低 / 中 / 高 / 超高），鼠标悬停徽标可查看评分构成。" aria-label="用例说明说明">?</button>
+                </span>
+                <span class="muted small" id="case-selected-count">已选 0</span>
+              </div>
+              <div class="case-toolbar">
+                <input type="search" id="case-search" placeholder="搜索编号、标题、描述或复杂度" aria-label="搜索用例">
+                <button class="btn tiny ghost" type="button" id="case-clear-btn">清空选择</button>
+              </div>
+              <div class="case-legend" id="complexity-legend">
+                <span class="muted small">复杂度</span>
+                <span class="complexity-badge level-low">低</span>
+                <span class="complexity-badge level-medium">中</span>
+                <span class="complexity-badge level-high">高</span>
+                <span class="complexity-badge level-ultra">超高</span>
+                <span class="muted small" id="complexity-summary"></span>
+              </div>
+              <div id="case-picker" class="case-picker" aria-live="polite">
+                <div class="empty-state"><p>正在加载用例目录…</p></div>
+              </div>
+            </div>
+
+            <div id="claw-fields" class="hidden">
+              <div class="grid-2">
+                <label class="field">
+                  <span>每档样本数 limit
+                    <button class="help-trigger" type="button" data-help="每个档位最多取多少条样本，对应 codex_claw_bench.py --limit。留空表示不截断；快速验证建议 1-3。与 IDS、repeat 共同决定总执行次数。" aria-label="每档样本数说明">?</button>
+                  </span>
+                  <input name="claw_limit" id="claw-limit" type="number" min="1" max="100000" value="1" placeholder="1">
+                </label>
+                <label class="field">
+                  <span>跳过样本 skip
+                    <button class="help-trigger" type="button" data-help="每档跳过前 N 条样本，对应 --skip，用于样本分区、避免前缀缓存污染或并行跑不同分片。留空或 0 表示不跳过。" aria-label="跳过样本说明">?</button>
+                  </span>
+                  <input name="claw_skip" id="claw-skip" type="number" min="0" max="100000" placeholder="0">
+                </label>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>样本 IDS
+                    <button class="help-trigger" type="button" data-help="按样本编号进一步筛选，对应 --ids。可写档位内 1-based 编号（1-3,5）或任务 ID（T001,T002）；在 levels/limit/skip 之后过滤。上方勾选用例会写成任务 ID。注意 limit/skip 在 IDS 之前生效：勾选靠后的用例时需要清空 limit。" aria-label="样本 IDS 说明">?</button>
+                  </span>
+                  <input name="claw_ids" id="claw-ids" type="text" maxlength="16384" placeholder="留空或 1-3,5 / T001,T002">
+                  <small class="hint" id="claw-ids-hint">留空表示按 levels/limit/skip 运行；勾选用例会填入任务 ID</small>
+                </label>
+                <label class="field">
+                  <span>审批模式 approval
+                    <button class="help-trigger" type="button" data-help="Codex 执行工具调用的审批策略：never 为无头自动执行（批处理默认）；auto_review 为自动审查模式。对应 --approval-mode。" aria-label="审批模式说明">?</button>
+                  </span>
+                  <select name="claw_approval_mode" id="claw-approval-mode">
+                    <option value="never">never · 无头自动</option>
+                    <option value="auto_review">auto_review · 自动审查</option>
+                  </select>
+                </label>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>样本间隔 gap-sec
+                    <button class="help-trigger" type="button" data-help="相邻样本之间的等待秒数，对应 --gap-sec，用于降低供应商限流和突发费用。默认 1 秒，0 表示不等待。" aria-label="样本间隔说明">?</button>
+                  </span>
+                  <input name="claw_gap_sec" id="claw-gap-sec" type="number" min="0" max="3600" step="0.1" value="1">
+                </label>
+                <label class="field">
+                  <span>预热请求 warmup
+                    <button class="help-trigger" type="button" data-help="正式计数前发送的预热请求数，对应 --warmup，用于探测 cc-switch、Watchtower 和供应商链路。预热不计入评测结果。" aria-label="预热请求说明">?</button>
+                  </span>
+                  <input name="claw_warmup" id="claw-warmup" type="number" min="0" max="1000" value="0">
+                </label>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>数据集目录 dataset-dir
+                    <button class="help-trigger" type="button" data-help="Claw-Eval 数据集根目录，包含 parquet 分片和 <task_id> fixtures 子目录，对应 --dataset-dir。相对路径以镜像 /opt/agent_test 为基准；可改为挂载的绝对路径。" aria-label="数据集目录说明">?</button>
+                  </span>
+                  <input name="claw_dataset_dir" id="claw-dataset-dir" type="text" maxlength="256" value="claw-eval" placeholder="claw-eval">
+                </label>
+                <label class="field">
+                  <span>工作目录 workspace
+                    <button class="help-trigger" type="button" data-help="Codex Agent 的文件工作目录，对应 --workspace。任务开始和样本之间会按清理策略清空；建议使用可写的空目录或挂载卷。" aria-label="工作目录说明">?</button>
+                  </span>
+                  <input name="claw_workspace" id="claw-workspace" type="text" maxlength="256" value="codex_workspace" placeholder="codex_workspace">
+                </label>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>fixtures 母本目录
+                    <button class="help-trigger" type="button" data-help="只读 fixtures 母本目录，包含 <task_id>/ 子目录，对应 --fixtures-source。每个样本开始前只恢复该任务的 fixtures；默认与数据集目录相同。" aria-label="fixtures 母本说明">?</button>
+                  </span>
+                  <input name="claw_fixtures_source" id="claw-fixtures-source" type="text" maxlength="256" value="claw-eval" placeholder="claw-eval">
+                </label>
+                <label class="field">
+                  <span>清理保留项 purge-keep
+                    <button class="help-trigger" type="button" data-help="清空 workspace 时额外保留的文件或目录，逗号分隔，例如 fixtures,reports。对应 --purge-keep。留空表示只保留脚本默认项（.codex/.git/.env）。" aria-label="清理保留项说明">?</button>
+                  </span>
+                  <input name="claw_purge_keep" id="claw-purge-keep" type="text" maxlength="256" placeholder="fixtures,reports">
+                </label>
+              </div>
+              <div class="claw-checks">
+                <label class="check">
+                  <input name="claw_purge_workspace" id="claw-purge-workspace" type="checkbox" checked>
+                  <span>启动前清空 workspace
+                    <button class="help-trigger" type="button" data-help="启动前清空 workspace 内容（保留 .codex/.git/.env 和 purge-keep），对应 --purge-workspace。关闭后历史文件会引入复用差异，仅调试时使用。" aria-label="启动前清空说明">?</button>
+                  </span>
+                </label>
+                <label class="check">
+                  <input name="claw_purge_between_samples" id="claw-purge-between-samples" type="checkbox" checked>
+                  <span>样本之间清空
+                    <button class="help-trigger" type="button" data-help="每个样本执行前再清空一次 workspace，对应 --purge-between-samples，避免上一样本生成的代码或报告污染下一样本。" aria-label="样本之间清空说明">?</button>
+                  </span>
+                </label>
+                <label class="check">
+                  <input name="claw_purge_each_rep" id="claw-purge-each-rep" type="checkbox">
+                  <span>每次重复前清空
+                    <button class="help-trigger" type="button" data-help="repeat>1 时每个 rep 执行前也清空 workspace，对应 --purge-each-rep。开启后每次重复都是独立样本；关闭时 rep2..N 会看到上一次生成的产物。" aria-label="每次重复前清空说明">?</button>
+                  </span>
+                </label>
+                <label class="check">
+                  <input name="claw_restore_fixtures" id="claw-restore-fixtures" type="checkbox" checked>
+                  <span>每个样本恢复 fixtures
+                    <button class="help-trigger" type="button" data-help="每个样本前只恢复对应任务的 fixtures，对应 --restore-fixtures（默认开启）。关闭后写回型任务的修改会跨样本累积，通常只用于调试。" aria-label="恢复 fixtures 说明">?</button>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <label class="field">
+                <span>运行次数 repeat
+                  <button class="help-trigger" type="button" data-help="每个选中样本重复执行几次。总执行次数 = 样本数 × repeat；repeat 越大，耗时与费用越高。Claw 模式下可通过“每次重复前清空”控制重复样本是否互相隔离。" aria-label="运行次数说明">?</button>
+                </span>
+                <input name="bench_repeat" type="number" min="1" max="20" value="1">
+                <small class="hint" id="repeat-hint">上限由服务端 TM_MAX_REPEAT_PER_TASK 控制</small>
+              </label>
+              <label class="field" id="coding-phase-field">
+                <span>运行阶段
+                  <button class="help-trigger" type="button" data-help="PRDBench 阶段：dev 只生成代码；all 开发并评测；debug 根据评分报告修复；eval 只对已有代码评分。" aria-label="运行阶段说明">?</button>
+                </span>
+                <select name="bench_phase" id="bench-phase">
+                  <option value="dev">DEV · 开发</option>
+                  <option value="all">ALL · 开发 + 评测</option>
+                  <option value="debug">DEBUG · 调试</option>
+                  <option value="eval">EVAL · 评测</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-section" id="provider-fields">
+            <legend>供应商配置</legend>
+            <div class="grid-2">
+              <label class="field">
+                <span>测试平台
+                  <button class="help-trigger" type="button" data-help="模型供应商平台。平台决定 cc-switch provider 名称、默认供应商 URL 与 API Key 环境变量；任务运行时由 main.py 自动补建缺失的 provider。" aria-label="测试平台说明">?</button>
+                </span>
+                <select name="bench_platform" id="bench-platform">
+                  <option value="testbed">Testbed (A5)</option>
+                  <option value="huawei">Huawei MaaS</option>
+                  <option value="siliconflow">SiliconFlow</option>
+                </select>
+              </label>
+              <div class="field">
+                <span>模型名称
+                  <button class="help-trigger" type="button" data-help="全链路统一模型名：传给 Codex SDK、评测脚本的 CODEX_MODEL 与 cc-switch provider 的 model 行。必须与供应商实际提供的模型一致。可从列表选择，也可添加/删除自己的模型名。" aria-label="模型名称说明">?</button>
+                </span>
+                <div class="model-picker">
+                  <select name="bench_model" id="bench-model"></select>
+                  <button class="btn tiny ghost danger-text" type="button" id="model-delete-btn">删除</button>
+                </div>
+                <div class="model-add">
+                  <input id="new-model-input" type="text" maxlength="128" placeholder="添加模型名称，例如 glm-5.3" autocomplete="off">
+                  <button class="btn tiny" type="button" id="model-add-btn">添加模型</button>
+                </div>
+                <small class="hint" id="model-hint">推荐模型始终可选；自己添加的模型可以删除。</small>
+              </div>
+            </div>
+            <label class="field">
+              <span>供应商 URL
+                <button class="help-trigger" type="button" data-help="OpenAI 兼容接口的完整基础地址，必须包含路径前缀（如 /v1 或 /v2）。运行时 Watchtower 会把 origin 与 path_prefix 分开配置，cc-switch 则指向本地 8024 代理。" aria-label="供应商 URL 说明">?</button>
+              </span>
+              <input name="bench_provider_url" id="bench-provider-url" type="url" maxlength="512" placeholder="https://api.example.com/v1">
+              <small class="hint" id="provider-url-hint">选择平台后自动填入默认地址，可覆盖为私有网关。</small>
+            </label>
+            <label class="field">
+              <span>使用已保存的配置
+                <button class="help-trigger" type="button" data-help="选择一个已保存的供应商配置后，会自动带出测试平台、模型名称、供应商 URL，并在提交任务时复用加密保存的 Key。也可以选择“使用新 API Key”临时填写。" aria-label="已保存配置说明">?</button>
+              </span>
+              <select name="credential_id" id="credential-select">
+                <option value="">使用新 API Key（不保存配置）</option>
+              </select>
+              <small class="hint" id="credential-hint">已保存的 Key 不显示明文，仅显示平台、模型、掩码与长度。</small>
+            </label>
+            <div id="new-key-block">
+              <label class="field">
+                <span>新 API Key
+                  <button class="help-trigger" type="button" data-help="仅在本次提交时发送。后端立即加密或放入一次性 Secret，绝不写入任务详情、TM_TASK_SPEC、Job manifest 或日志。" aria-label="API Key 说明">?</button>
+                </span>
+                <input name="api_key" id="api-key-input" type="password" autocomplete="new-password" maxlength="512" placeholder="sk-...">
+              </label>
+              <div class="credential-add">
+                <label class="field" id="credential-label-field">
+                  <span>配置名称
+                    <button class="help-trigger" type="button" data-help="用于区分同一账号下的多个供应商配置，例如 huawei-prod。填写名称后点击“保存供应商配置”，会把上方测试平台、模型名称、供应商 URL 和新 API Key 加密保存到当前账号，下个任务可直接选择复用。保存操作独立于任务提交，不需要填写任务名称。" aria-label="配置名称说明">?</button>
+                  </span>
+                  <input name="credential_label" id="credential-label" type="text" maxlength="64" placeholder="huawei-prod" autocomplete="off" required>
+                </label>
+                <button class="btn" type="button" id="credential-add-btn">保存供应商配置</button>
+              </div>
+              <small class="hint">保存按钮只保存供应商配置，不提交测试任务，也不需要填写任务名称。不保存则 Key 只在本次任务中使用。</small>
+            </div>
+            <div class="credential-manager">
+              <div class="credential-manager-head">
+                <strong>我的供应商配置</strong>
+                <span class="muted small" id="credential-count">0</span>
+              </div>
+              <p class="muted small">每个配置包含测试平台、模型名称、供应商 URL 和加密 API Key；可选择复用或删除。</p>
+              <div id="credential-list" class="credential-list">
+                <p class="muted small">暂无已保存配置。</p>
+              </div>
+            </div>
+          </fieldset>
+
+          <details class="form-section collapsible hidden" data-admin-only>
+            <summary>运行时高级选项</summary>
+            <div class="grid-2">
+              <label class="field">
+                <span>cc-switch 等待 (秒)
+                  <button class="help-trigger" type="button" data-help="每次切换供应商后，等待 cc-switch 同步 ~/.codex/config.toml 的秒数。设为 0 可加快调试，但可能读到旧配置。" aria-label="cc-switch 等待说明">?</button>
+                </span>
+                <input name="switch_delay_seconds" type="number" min="0" max="600" value="30">
+              </label>
+              <label class="check check-inline">
+                <input name="watchtower_enabled" type="checkbox" checked>
+                <span>启用 watchtower 抓包
+                  <button class="help-trigger" type="button" data-help="开启后 Watchtower 监听 8024，把模型请求与响应写入平台抓包目录，用于复盘和评分分析。" aria-label="watchtower 说明">?</button>
+                </span>
+              </label>
+            </div>
+          </details>
+
+          <details class="form-section collapsible">
+            <summary>环境变量 <span class="muted small" id="env-count">0</span></summary>
+            <p class="muted small">额外变量会合并到 runner 容器；勾选 secret 的变量以 Secret 注入，不写入任务详情。</p>
+            <div id="env-rows" class="env-rows"></div>
+            <button class="btn tiny ghost" type="button" id="add-env-btn">+ 添加变量</button>
+          </details>
+
+          <details class="form-section collapsible hidden" data-admin-only>
+            <summary>资源</summary>
+            <div class="grid-2">
+              <label class="field"><span>CPU request
+                <button class="help-trigger" type="button" data-help="Kubernetes 调度保证的最低 CPU，例如 500m 表示 0.5 核。留空使用服务端默认值。" aria-label="CPU request 说明">?</button>
+              </span><input name="cpu_request" type="text" placeholder="500m"></label>
+              <label class="field"><span>CPU limit
+                <button class="help-trigger" type="button" data-help="容器可使用的 CPU 上限，例如 2。超过限制会被 cgroup 限流。" aria-label="CPU limit 说明">?</button>
+              </span><input name="cpu_limit" type="text" placeholder="2"></label>
+              <label class="field"><span>内存 request
+                <button class="help-trigger" type="button" data-help="Kubernetes 调度保证的最低内存，例如 512Mi。留空使用服务端默认值。" aria-label="内存 request 说明">?</button>
+              </span><input name="memory_request" type="text" placeholder="512Mi"></label>
+              <label class="field"><span>内存 limit
+                <button class="help-trigger" type="button" data-help="容器可用内存上限，例如 4Gi。超过后容器可能被 OOMKilled。" aria-label="内存 limit 说明">?</button>
+              </span><input name="memory_limit" type="text" placeholder="4Gi"></label>
+            </div>
+          </details>
+
+          <details class="form-section collapsible hidden" data-admin-only>
+            <summary>策略</summary>
+            <div class="grid-2">
+              <label class="field"><span>超时 (秒)
+                <button class="help-trigger" type="button" data-help="Job 的 activeDeadlineSeconds。超时后 Kubernetes 终止 Pod，状态记为失败。PRDBench 全量运行通常需要较长时间。" aria-label="超时说明">?</button>
+              </span><input name="timeout_seconds" type="number" min="60"></label>
+              <label class="field"><span>失败重试 (backoffLimit)
+                <button class="help-trigger" type="button" data-help="Pod 失败后 Kubernetes 重试次数。benchmark 有外部副作用时建议设为 0 或 1。" aria-label="失败重试说明">?</button>
+              </span><input name="backoff_limit" type="number" min="0" value="1"></label>
+              <label class="field"><span>完成后保留 (秒)
+                <button class="help-trigger" type="button" data-help="Job 结束后保留的秒数（ttlSecondsAfterFinished），到期由控制器回收 Job 与 Pod。0 表示立即清理。" aria-label="完成后保留说明">?</button>
+              </span><input name="ttl_seconds_after_finished" type="number" min="0"></label>
+            </div>
+          </details>
+
+          <p class="form-error" id="task-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="btn primary" type="submit" id="submit-task-btn">提交测试任务</button>
+            <span class="muted small" id="quota-hint"></span>
+          </div>
+        </form>
+      </section>
+
+      <!-- Task list -->
+      <section class="panel list-panel">
+        <div class="panel-head">
+          <div>
+            <h2>我的任务</h2>
+            <p class="muted small" id="list-summary">加载中…</p>
+          </div>
+          <div class="list-tools">
+            <select id="status-filter" aria-label="按状态过滤">
+              <option value="">全部状态</option>
+              <option value="queued">queued</option>
+              <option value="pending">pending</option>
+              <option value="running">running</option>
+              <option value="succeeded">succeeded</option>
+              <option value="failed">failed</option>
+              <option value="cancelled">cancelled</option>
+              <option value="lost">lost</option>
+            </select>
+            <button class="btn icon" type="button" id="refresh-btn" title="刷新" aria-label="刷新">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="task-list" class="task-list">
+          <div class="empty-state">
+            <div class="spinner" aria-hidden="true"></div>
+            <p>正在加载任务…</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===================== Admin ===================== -->
+    <main id="admin-view" class="admin-shell hidden">
+      <div class="admin-head">
+        <div>
+          <p class="eyebrow">Administration</p>
+          <h1>管理后台</h1>
+          <p class="muted">管理所有平台账号，查看所有用户的测试任务、用例与日志。</p>
+        </div>
+        <button class="btn" type="button" id="admin-back-btn">返回控制台</button>
+      </div>
+
+      <div class="admin-stats" id="admin-stats" aria-live="polite"></div>
+      <p class="admin-note">
+        管理员拥有全平台权限。初始管理员请立即通过右上角“修改密码”更换默认密码。
+      </p>
+
+      <div class="admin-tabs" role="tablist" aria-label="管理视图">
+        <button class="tab active" type="button" data-admin-tab="users" role="tab" aria-selected="true">用户管理</button>
+        <button class="tab" type="button" data-admin-tab="tasks" role="tab" aria-selected="false">全部测试用例</button>
+        <button class="tab" type="button" data-admin-tab="runner" role="tab" aria-selected="false">Runner 镜像</button>
+        <button class="tab" type="button" data-admin-tab="providers" role="tab" aria-selected="false">供应商配置</button>
+      </div>
+
+      <section id="admin-users-panel" class="panel admin-panel">
+        <div class="panel-head">
+          <div>
+            <h2>用户</h2>
+            <p class="muted small" id="admin-users-summary">加载中…</p>
+          </div>
+          <div class="admin-toolbar">
+            <input type="search" id="admin-user-search" placeholder="搜索用户名或邮箱" aria-label="搜索用户">
+            <select id="admin-user-role-filter" aria-label="按角色过滤">
+              <option value="">全部角色</option>
+              <option value="user">普通用户</option>
+              <option value="admin">管理员</option>
+            </select>
+            <select id="admin-user-active-filter" aria-label="按状态过滤">
+              <option value="">全部状态</option>
+              <option value="true">已启用</option>
+              <option value="false">已禁用</option>
+            </select>
+            <button class="btn icon" type="button" id="admin-users-refresh" title="刷新用户" aria-label="刷新用户">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>用户</th>
+                <th>角色</th>
+                <th>状态</th>
+                <th>任务</th>
+                <th>最近登录</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="admin-users-body"></tbody>
+          </table>
+        </div>
+        <div class="empty-state hidden" id="admin-users-empty"><p>没有匹配的用户。</p></div>
+      </section>
+
+      <section id="admin-tasks-panel" class="panel admin-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>全部测试任务</h2>
+            <p class="muted small" id="admin-tasks-summary">加载中…</p>
+          </div>
+          <div class="admin-toolbar">
+            <input type="search" id="admin-task-search" placeholder="搜索任务、用户或 ID" aria-label="搜索测试任务">
+            <select id="admin-task-status-filter" aria-label="按状态过滤">
+              <option value="">全部状态</option>
+              <option value="queued">queued</option>
+              <option value="pending">pending</option>
+              <option value="running">running</option>
+              <option value="succeeded">succeeded</option>
+              <option value="failed">failed</option>
+              <option value="cancelled">cancelled</option>
+              <option value="lost">lost</option>
+            </select>
+            <button class="btn icon" type="button" id="admin-tasks-refresh" title="刷新任务" aria-label="刷新任务">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>任务 / 用例</th>
+                <th>所有者</th>
+                <th>状态</th>
+                <th>范围</th>
+                <th>创建时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tasks-body"></tbody>
+          </table>
+        </div>
+        <div class="empty-state hidden" id="admin-tasks-empty"><p>没有匹配的测试任务。</p></div>
+      </section>
+
+      <section id="admin-runner-panel" class="panel admin-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>Runner 镜像</h2>
+            <p class="muted small" id="admin-runner-summary">加载中…</p>
+          </div>
+          <div class="admin-toolbar">
+            <button class="btn icon" type="button" id="admin-runner-refresh" title="刷新镜像配置" aria-label="刷新镜像配置">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="runner-current" id="admin-runner-current" aria-live="polite"></div>
+
+        <div class="runner-add">
+          <label class="field">
+            <span>添加镜像版本</span>
+            <input type="text" id="admin-runner-new" maxlength="512" placeholder="localhost/agent-test-runner:0.2.2" autocomplete="off" />
+          </label>
+          <button class="btn" type="button" id="admin-runner-add">添加版本</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table runner-table">
+            <thead>
+              <tr>
+                <th>镜像</th>
+                <th>状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="admin-runner-body"></tbody>
+          </table>
+        </div>
+        <div class="empty-state hidden" id="admin-runner-empty"><p>尚未配置任何镜像版本。</p></div>
+
+        <p class="hint" id="admin-runner-note">
+          切换后立即对新建任务生效，运行中或已完成的任务保持原镜像。镜像必须已导入调度节点的 containerd，否则 Job 会停在 ImagePullBackOff。
+        </p>
+      </section>
+
+      <section id="admin-providers-panel" class="panel admin-panel hidden">
+        <div class="panel-head">
+          <div>
+            <h2>我的供应商配置</h2>
+            <p class="muted small">配置按账号隔离：管理员账号的配置仅用于管理员自己创建的任务，普通用户在控制台管理自己的配置。</p>
+          </div>
+          <div class="admin-toolbar">
+            <button class="btn icon" type="button" id="admin-providers-refresh" title="刷新供应商配置" aria-label="刷新供应商配置">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <form id="admin-provider-form" class="admin-provider-form" novalidate>
+          <div class="grid-2">
+            <label class="field">
+              <span>测试平台</span>
+              <select name="platform">
+                <option value="testbed">Testbed (A5)</option>
+                <option value="huawei">Huawei MaaS</option>
+                <option value="siliconflow">SiliconFlow</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>模型名称</span>
+              <input name="model" type="text" maxlength="128" placeholder="glm-5.3" required>
+            </label>
+          </div>
+          <label class="field">
+            <span>供应商 URL</span>
+            <input name="base_url" type="url" maxlength="512" placeholder="https://api.example.com/v1" required>
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>配置名称</span>
+              <input name="label" type="text" maxlength="64" placeholder="huawei-prod" autocomplete="off" required>
+            </label>
+            <label class="field">
+              <span>API Key</span>
+              <input name="api_key" type="password" maxlength="512" autocomplete="new-password" placeholder="sk-..." required>
+            </label>
+          </div>
+          <div class="form-actions">
+            <button class="btn primary" type="submit">保存供应商配置</button>
+          </div>
+        </form>
+
+        <div id="admin-provider-list" class="credential-list">
+          <p class="muted small">暂无已保存配置。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== Task detail ===================== -->
+  <dialog id="detail-dialog" class="detail-dialog">
+    <div class="detail-head">
+      <div>
+        <p class="eyebrow">任务详情</p>
+        <h2 id="detail-name">—</h2>
+      </div>
+      <button class="btn icon ghost" type="button" id="detail-close" aria-label="关闭">✕</button>
+    </div>
+
+    <div class="detail-status-line">
+      <span id="detail-status" class="status-badge">—</span>
+      <span class="muted" id="detail-message"></span>
+    </div>
+
+    <div class="detail-grid">
+      <div><span class="label">Task ID</span><code id="detail-id">—</code></div>
+      <div><span class="label">Job</span><code id="detail-job">—</code></div>
+      <div><span class="label">镜像</span><code id="detail-image">—</code></div>
+      <div><span class="label">Namespace</span><code id="detail-namespace">—</code></div>
+      <div><span class="label">创建</span><span id="detail-created">—</span></div>
+      <div><span class="label">开始</span><span id="detail-started">—</span></div>
+      <div><span class="label">结束</span><span id="detail-finished">—</span></div>
+      <div><span class="label">Owner</span><code id="detail-owner">—</code></div>
+    </div>
+
+    <div class="runner-summary">
+      <h3>Runner 摘要</h3>
+      <div class="chip-row" id="detail-cases"></div>
+      <p class="muted small" id="detail-runner-meta"></p>
+    </div>
+
+    <div class="logs-head">
+      <h3>容器日志 <span class="muted small" id="detail-pod"></span></h3>
+      <div class="logs-tools">
+        <label class="check check-inline">
+          <input type="checkbox" id="logs-autorefresh" checked>
+          <span>自动刷新</span>
+        </label>
+        <select id="logs-tail" aria-label="日志行数">
+          <option value="200">200 行</option>
+          <option value="500" selected>500 行</option>
+          <option value="2000">2000 行</option>
+          <option value="5000">5000 行</option>
+        </select>
+        <button class="btn tiny" type="button" id="logs-refresh-btn">刷新日志</button>
+      </div>
+    </div>
+    <pre id="detail-logs" class="log-view" tabindex="0">点击“刷新日志”加载容器输出…</pre>
+
+    <div class="detail-actions">
+      <button class="btn ghost hidden" type="button" id="detail-artifact-btn" title="下载该任务的 Watchtower 日志压缩包">下载日志包 (.7z)</button>
+      <button class="btn" type="button" id="detail-cancel-btn" title="删除对应的 Kubernetes Job 及其 Pod">取消 Job</button>
+      <button class="btn danger" type="button" id="detail-delete-btn">删除任务</button>
+      <span class="spacer"></span>
+      <span class="muted small" id="detail-synced"></span>
+    </div>
+  </dialog>
+
+  <!-- ===================== Password change ===================== -->
+  <dialog id="password-dialog" class="detail-dialog narrow-dialog">
+    <div class="detail-head">
+      <div>
+        <p class="eyebrow">Account security</p>
+        <h2>修改密码</h2>
+      </div>
+      <button class="btn icon ghost" type="button" id="password-close" aria-label="关闭">✕</button>
+    </div>
+    <form id="password-form" class="dialog-form" novalidate>
+      <p class="muted small">更新后，其他设备上的登录会话将立即失效。</p>
+      <label class="field">
+        <span>当前密码</span>
+        <input name="current_password" type="password" autocomplete="current-password" required maxlength="128">
+      </label>
+      <label class="field">
+        <span>新密码</span>
+        <input name="new_password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="至少 8 位">
+      </label>
+      <label class="field">
+        <span>确认新密码</span>
+        <input name="confirm_password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+      </label>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button class="btn primary" type="submit" id="password-submit">更新密码</button>
+        <button class="btn" type="button" id="password-cancel">取消</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===================== Admin reset password ===================== -->
+  <dialog id="reset-password-dialog" class="detail-dialog narrow-dialog">
+    <div class="detail-head">
+      <div>
+        <p class="eyebrow">Administrator action</p>
+        <h2>重置用户密码</h2>
+      </div>
+      <button class="btn icon ghost" type="button" id="reset-password-close" aria-label="关闭">✕</button>
+    </div>
+    <form id="reset-password-form" class="dialog-form" novalidate>
+      <p class="muted small">为 <strong id="reset-target-name">—</strong> 设置新密码，该用户的所有登录会话将失效。</p>
+      <label class="field">
+        <span>新密码</span>
+        <input name="new_password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="至少 8 位">
+      </label>
+      <label class="field">
+        <span>确认新密码</span>
+        <input name="confirm_password" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+      </label>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button class="btn primary" type="submit" id="reset-password-submit">重置密码</button>
+        <button class="btn" type="button" id="reset-password-cancel">取消</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

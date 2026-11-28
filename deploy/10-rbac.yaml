@@ -1,0 +1,59 @@
+# Control-plane identity and least-privilege RBAC.
+# The controller may manage Jobs, read Pods/logs, and manage per-task Secrets
+# in its own namespace only.  Pod delete is required for immediate Job
+# cancellation (Job foreground deletion plus explicit Pod cleanup).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: test-manager
+  namespace: test-manager
+  labels:
+    app.kubernetes.io/name: test-manager
+---
+# Identity used by runner pods. It carries no permissions and the Job template
+# disables token automounting.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: test-runner
+  namespace: test-manager
+  labels:
+    app.kubernetes.io/name: test-manager
+    app.kubernetes.io/component: test-runner
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: test-manager-controller
+  namespace: test-manager
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "get", "list", "delete"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: test-manager-controller
+  namespace: test-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: test-manager-controller
+subjects:
+  - kind: ServiceAccount
+    name: test-manager
+    namespace: test-manager

@@ -1,0 +1,9 @@
+# Runtime dependencies for the Test Manager control plane.
+fastapi==0.162.5
+uvicorn[standard]==0.54.0
+SQLAlchemy==2.0.58
+pydantic==2.14.4
+kubernetes==34.1.0
+argon2-cffi==25.1.0
+cryptography==50.0.2
+python-dotenv==1.2.4

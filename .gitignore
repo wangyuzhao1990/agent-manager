@@ -1,0 +1,15 @@
+.deps/
+.runner-image/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+.coverage
+deploy/30-secret.yaml
+deploy/60-ingress.yaml
+deploy/*-secret.yaml
