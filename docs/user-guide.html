@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test Manager 用户使用指南</title>
+<style>
+  :root{
+    --bg:#f5f6fa; --card:#ffffff; --text:#1b1f2a; --muted:#667085;
+    --line:#e4e7ec; --brand:#4f46e5; --brand-soft:#eef0ff;
+    --ok:#0f9d58; --warn:#b45309; --warn-bg:#fff7e6; --danger:#b42318;
+    --code-bg:#f2f4f7;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f1117; --card:#171a23; --text:#e6e8ee; --muted:#9aa3b2;
+      --line:#262b38; --brand:#818cf8; --brand-soft:#1e2235;
+      --ok:#34d399; --warn:#fbbf24; --warn-bg:#2a2213; --danger:#f87171;
+      --code-bg:#11141c;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  .wrap{max-width:920px;margin:0 auto;padding:40px 20px 80px}
+  header.hero{
+    background:linear-gradient(135deg,#4f46e5,#6366f1 55%,#0ea5e9);
+    color:#fff;border-radius:18px;padding:32px 32px 28px;margin-bottom:28px;
+  }
+  header.hero h1{margin:0 0 8px;font-size:30px;letter-spacing:.5px}
+  header.hero p{margin:0;opacity:.92}
+  header.hero .meta{margin-top:14px;font-size:13px;opacity:.8}
+  nav.toc{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:16px 20px;margin-bottom:28px;
+  }
+  nav.toc strong{display:block;font-size:13px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px}
+  nav.toc a{color:var(--brand);text-decoration:none;margin-right:18px;white-space:nowrap;font-size:15px}
+  nav.toc a:hover{text-decoration:underline}
+  section{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:26px 28px;margin-bottom:20px;
+  }
+  h2{font-size:21px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  h2 .num{color:var(--brand);margin-right:8px}
+  h3{font-size:16px;margin:22px 0 8px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  code{background:var(--code-bg);border-radius:5px;padding:2px 6px;font-size:.9em}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:13px;letter-spacing:.4px}
+  tr:last-child td{border-bottom:none}
+  .callout{
+    border-left:4px solid var(--brand);background:var(--brand-soft);
+    padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0;
+  }
+  .callout.warn{border-color:var(--warn);background:var(--warn-bg)}
+  .callout b{color:var(--brand)}
+  .callout.warn b{color:var(--warn)}
+  .steps{counter-reset:step;list-style:none;padding:0;margin:12px 0}
+  .steps li{
+    position:relative;padding:10px 0 10px 44px;border-bottom:1px dashed var(--line);
+  }
+  .steps li:last-child{border-bottom:none}
+  .steps li::before{
+    counter-increment:step;content:counter(step);
+    position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;
+    background:var(--brand);color:#fff;font-weight:700;font-size:14px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:680px){.grid{grid-template-columns:1fr}}
+  .mini{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--code-bg)}
+  .mini h4{margin:0 0 6px;font-size:15px}
+  .mini p{margin:4px 0;font-size:14px;color:var(--muted)}
+  .tag{
+    display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;
+    background:var(--brand-soft);color:var(--brand);margin-left:6px;vertical-align:1px;
+  }
+  .tag.gray{background:var(--code-bg);color:var(--muted)}
+  .faq dt{font-weight:600;margin-top:14px}
+  .faq dd{margin:4px 0 0;color:var(--muted)}
+  footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
+  @media print{
+    body{background:#fff}
+    nav.toc{display:none}
+    section,header.hero{break-inside:avoid;box-shadow:none}
+    header.hero{background:#4f46e5 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>Test Manager 用户使用指南</h1>
+  <p>用网页提交 Agent 评测任务，平台自动创建 Kubernetes Job 并在运行结束后提供日志与报告。</p>
+  <p class="meta">适用版本 0.5.4 · 访问地址 http://159.138.123.1/ （备用端口 :8089）</p>
+</header>
+
+<nav class="toc">
+  <strong>目录</strong>
+  <a href="#start">快速开始</a>
+  <a href="#login">登录与注册</a>
+  <a href="#create">新建任务</a>
+  <a href="#status">状态与配额</a>
+  <a href="#result">查看结果</a>
+  <a href="#models">模型管理</a>
+  <a href="#security">账号安全</a>
+  <a href="#faq">常见问题</a>
+</nav>
+
+<section id="start">
+  <h2><span class="num">1</span>快速开始（5 步）</h2>
+  <ol class="steps">
+    <li><b>登录</b>：打开平台地址，用用户名或邮箱登录；没有账号先注册。</li>
+    <li><b>填写任务名称</b>：例如 <code>coding-glm53-1-3</code>，最多 63 字符。</li>
+    <li><b>选择测试类别</b>：Coding · PRDBench，或 Claw · Personal Assistant。</li>
+    <li><b>配置供应商</b>：选择测试平台、模型名称，填写供应商 URL 和 API Key。常用配置可先保存复用。</li>
+    <li><b>提交任务</b>：在“我的任务”中查看进度；结束后查看日志或下载日志包。</li>
+  </ol>
+  <div class="callout">
+    <b>记住三件事：</b>任务名称必填；API Key 不会出现在任务详情或日志中；“保存供应商配置”只保存配置，<b>不会提交任务</b>。
+  </div>
+</section>
+
+<section id="login">
+  <h2><span class="num">2</span>登录与注册</h2>
+  <ul>
+    <li>注册需填写用户名（3–32 位字母、数字、<code>. _ -</code>）、密码（至少 8 位），邮箱可选。</li>
+    <li>勾选“保持登录 30 天”可在同一浏览器免登录 30 天。</li>
+    <li>登录后右上角可“修改密码”“退出”。</li>
+    <li>账号 ID 由系统生成，全局唯一，不需要自己填写。</li>
+  </ul>
+</section>
+
+<section id="create">
+  <h2><span class="num">3</span>新建测试任务</h2>
+
+  <h3>3.1 基础信息</h3>
+  <table>
+    <tr><th style="width:180px">字段</th><th>说明</th></tr>
+    <tr><td>任务名称</td><td>必填，最多 63 字符。会出现在任务列表、Job 注解和日志目录中，建议包含套件、模型和用例范围。</td></tr>
+    <tr><td>测试镜像</td><td>只读，由管理员统一配置。新任务始终使用当前最新的 Runner 镜像，用户无需也无法选择。</td></tr>
+  </table>
+
+  <h3>3.2 选择测试套件</h3>
+  <div class="grid">
+    <div class="mini">
+      <h4>Coding · PRDBench</h4>
+      <p>让 Agent 根据 PRD 开发软件项目，并可选评分。</p>
+      <p><b>任务编号</b>：<code>1</code>、<code>1-3</code> 或 <code>1,3-5</code>，按编号升序执行。</p>
+      <p><b>运行阶段</b>：DEV 只生成代码；ALL 开发并评测；DEBUG 按评分报告修复；EVAL 只评分。</p>
+    </div>
+    <div class="mini">
+      <h4>Claw · Personal Assistant</h4>
+      <p>在 Claw-Eval 上执行邮件、日程、检索、多轮和多模态任务。</p>
+      <p><b>档位</b>：<code>general</code>、<code>multi_turn</code>、<code>multimodal</code>，逗号分隔。</p>
+      <p><b>limit / skip / IDS</b>：分别控制每档取多少条、跳过前几条、按样本 ID 筛选。</p>
+    </div>
+  </div>
+
+  <h3>Claw 关键参数</h3>
+  <table>
+    <tr><th style="width:180px">字段</th><th>说明</th></tr>
+    <tr><td>levels</td><td>默认 <code>general</code>；可写多个档位。</td></tr>
+    <tr><td>limit</td><td>每档最多运行多少条。快速验证建议 1–3，留空不截断。</td></tr>
+    <tr><td>skip</td><td>每档跳过前 N 条，用于分片或避免重复。</td></tr>
+    <tr><td>样本 IDS</td><td>按档位序号（<code>1-3,5</code>）或任务 ID（<code>T001</code>）筛选；勾选用例会写入任务 ID。</td></tr>
+    <tr><td>approval</td><td><code>never</code> 无头自动执行（推荐）；<code>auto_review</code> 自动审查。</td></tr>
+    <tr><td>gap-sec / warmup</td><td>样本间隔秒数与正式计数前的预热请求数，用于降低限流和冷启动失败。</td></tr>
+    <tr><td>dataset-dir / workspace</td><td>数据集目录与 Agent 工作目录，通常保持默认。</td></tr>
+    <tr><td>清理选项</td><td>默认启动前、样本之间清空 workspace，并恢复 fixtures；仅在调试时关闭。</td></tr>
+  </table>
+
+  <div class="callout warn">
+    <b>Claw 勾选用例时的坑：</b>limit / skip 在 IDS 之前生效。如果勾选了靠后的样本，请先清空 <b>limit</b>，否则它可能被截断而不会运行。平台会提示编号是否超出档位范围。
+  </div>
+
+  <h3>3.3 运行次数</h3>
+  <ul>
+    <li><b>repeat</b>：每个样本重复执行次数，范围 1–20。</li>
+    <li><b>总执行次数 = 样本数 × repeat</b>，耗时和费用同比例增加。</li>
+  </ul>
+
+  <h3>3.4 供应商配置</h3>
+  <table>
+    <tr><th style="width:180px">字段</th><th>说明</th></tr>
+    <tr><td>测试平台</td><td>Testbed (A5)、Huawei MaaS、SiliconFlow。选择后自动填入默认 URL。</td></tr>
+    <tr><td>模型名称</td><td>必须与供应商实际模型一致。从下拉列表选择，或输入后点“添加模型”；推荐模型不可删除。</td></tr>
+    <tr><td>供应商 URL</td><td>OpenAI 兼容接口的完整地址，<b>必须带路径前缀</b>（如 <code>https://api.example.com/v1</code>）。</td></tr>
+    <tr><td>API Key</td><td>只用于本次提交或保存到配置中，不会写入任务详情、Job 清单或日志。</td></tr>
+    <tr><td>使用已保存的配置</td><td>选择后自动带出平台、模型、URL，并复用加密保存的 Key，无需重新输入。</td></tr>
+  </table>
+
+  <div class="callout">
+    <b>保存配置 ≠ 提交任务。</b>填写“配置名称”后点击 <b>保存供应商配置</b>，即可把这套平台、模型、URL、Key 加密保存到当前账号，下次直接复用。保存时不需要填写任务名称，也不会启动测试。
+  </div>
+
+  <h3>3.5 可选：环境变量</h3>
+  <p>“环境变量”折叠区可追加变量并合并到 Runner 容器。标记为 secret 的变量以 Secret 注入，不进入任务详情。普通用户不显示运行时高级选项、资源和策略，这些由管理员统一配置。</p>
+</section>
+
+<section id="status">
+  <h2><span class="num">4</span>任务状态与配额</h2>
+  <table>
+    <tr><th style="width:150px">状态</th><th>含义</th></tr>
+    <tr><td><code>queued</code></td><td>已入队，等待控制器创建 Job。</td></tr>
+    <tr><td><code>pending</code></td><td>Job 已创建，等待 Kubernetes 调度。</td></tr>
+    <tr><td><code>running</code></td><td>容器正在执行测试。</td></tr>
+    <tr><td><code>succeeded</code></td><td>正常结束（退出码 0）。</td></tr>
+    <tr><td><code>failed</code></td><td>失败：非零退出、超时、OOM 或被节点终止。</td></tr>
+    <tr><td><code>cancelled</code></td><td>用户或管理员取消了 Job。</td></tr>
+    <tr><td><code>lost</code></td><td>对应的 Kubernetes Job 已被外部删除。</td></tr>
+  </table>
+
+  <h3>默认配额</h3>
+  <table>
+    <tr><th>项目</th><th>默认 / 上限</th></tr>
+    <tr><td>每账号排队任务</td><td>2</td></tr>
+    <tr><td>每账号运行中任务</td><td>3</td></tr>
+    <tr><td>单任务用例数</td><td>≤ 300</td></tr>
+    <tr><td>repeat</td><td>1–20</td></tr>
+    <tr><td>任务超时</td><td>默认 6 小时，最大 24 小时</td></tr>
+    <tr><td>结束后保留 Job</td><td>默认 24 小时</td></tr>
+  </table>
+</section>
+
+<section id="result">
+  <h2><span class="num">5</span>查看结果、日志与日志包</h2>
+  <ul>
+    <li>在“我的任务”中按状态筛选，点击任务查看详情。</li>
+    <li>详情页可直接查看容器最近日志，并可调整 tail 行数。</li>
+    <li>任务结束后，列表和详情会出现 <b>日志包</b> 按钮，下载 Watchtower 日志压缩包：
+      <code>&lt;job&gt;-watchtower-logs-YYYYMMDDHH.7z</code>。</li>
+    <li>日志包仅任务所有者和管理员可下载；文件生成在共享存储中，任务结束后仍可获取。</li>
+    <li>运行中的任务可点 <b>取消 Job</b>，会立即删除对应 Kubernetes Job 与 Pod，不可恢复。</li>
+    <li>历史记录可从列表删除；已结束任务的日志包能否继续下载，取决于管理员配置的保留策略。</li>
+  </ul>
+</section>
+
+<section id="models">
+  <h2><span class="num">6</span>模型名称管理</h2>
+  <ul>
+    <li>模型下拉列表包含三组：<b>我的模型</b>、<b>推荐模型</b>、<b>已保存配置</b>中的模型。</li>
+    <li>在“模型名称”下方输入新名称并点“添加模型”，即可加入当前账号的列表。</li>
+    <li>选中自己添加的模型后点“删除”，只影响当前账号，不影响他人和历史任务。</li>
+    <li>推荐模型（如 <code>glm-5.3</code>、<code>deepseek-ai/DeepSeek-V4.1-Flash</code>）始终可选、不可删除。</li>
+    <li>填写模型名时必须与供应商实际提供的名称一致，否则运行时会返回模型不存在。</li>
+  </ul>
+</section>
+
+<section id="security">
+  <h2><span class="num">7</span>账号与密钥安全</h2>
+  <ul>
+    <li>API Key 在服务端加密保存，提交任务时通过一次性 Secret 注入容器，不写入任务详情、<code>TM_TASK_SPEC</code>、Job 清单或日志。</li>
+    <li>不要把 Key 填进任务名称、环境变量或备注中；需要复用时使用“保存供应商配置”。</li>
+    <li>首次使用管理员账号后请立即修改默认密码；普通用户也应避免共享账号。</li>
+    <li>已保存配置只对当前账号可见，可随时删除；删除配置不会影响已提交的任务。</li>
+  </ul>
+</section>
+
+<section id="faq">
+  <h2><span class="num">8</span>常见问题</h2>
+  <dl class="faq">
+    <dt>保存供应商配置时提示要填任务名称？</dt>
+    <dd>不需要。保存按钮独立于任务提交。如果仍出现旧提示，请强制刷新页面（Ctrl/Cmd + Shift + R）后重试。</dd>
+
+    <dt>为什么看不到测试镜像选择、资源或策略？</dt>
+    <dd>普通用户统一使用管理员配置的最新 Runner 镜像，运行时高级选项、资源和策略仅管理员可见可改。</dd>
+
+    <dt>勾选了 Claw 用例，为什么没有运行？</dt>
+    <dd>limit / skip 在 IDS 筛选之前生效。勾选靠后样本时请清空 limit；同时确认 levels 与用例编号匹配。</dd>
+
+    <dt>首次 Claw 任务为什么容易超时？</dt>
+    <dd>首次启动需要初始化 Watchtower 与缓存。可先设置 warmup 1–2、减少样本量试跑，成功后再扩大范围。</dd>
+
+    <dt>PRDBench 全量要跑多久？</dt>
+    <dd>取决于用例数与模型速度，通常需要数小时。建议先用 1–3 个编号验证链路，再逐步增加。</dd>
+
+    <dt>日志包在哪里、能保留多久？</dt>
+    <dd>在任务列表或详情点“日志包”。文件存放在平台共享存储，受管理员保留策略和磁盘容量限制，重要结果请及时下载。</dd>
+
+    <dt>任务一直 pending 怎么办？</dt>
+    <dd>通常是集群资源不足或镜像未就绪。请稍等或联系管理员；持续 pending 不会消耗供应商额度。</dd>
+  </dl>
+</section>
+
+<footer>
+  Test Manager · Agent 评测平台用户指南 · 如遇平台故障请联系管理员
+</footer>
+
+</div>
+</body>
+</html>
